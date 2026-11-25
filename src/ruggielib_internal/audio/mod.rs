@@ -4,6 +4,7 @@ pub mod ruggie_audio_handle;
 pub mod sound;
 pub mod streamed_sound;
 pub mod errors;
+pub mod loaded_audio_buffer;
 
 impl RuggieLib{
 
@@ -13,11 +14,11 @@ impl RuggieLib{
     }
 
     pub fn play_streamed_sound(&mut self, streamed_sound: &StreamedSound) -> std::result::Result<(),()>{
-        self.audio_handler.play_streamed_audio(streamed_sound)
+        self.audio_handler.play_streamed_sound(streamed_sound)
     }
 
     pub fn pause_streamed_sound(&mut self, streamed_sound: &StreamedSound) -> std::result::Result<(),()>{
-        self.audio_handler.pause_streamed_audio(streamed_sound)
+        self.audio_handler.pause_streamed_sound(streamed_sound)
     }
 
     pub fn is_sound_paused(&self, streamed_sound: &StreamedSound) -> bool{

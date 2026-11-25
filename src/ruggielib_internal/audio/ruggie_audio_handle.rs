@@ -1,9 +1,9 @@
-use std::{ffi::CString, ptr::{null, null_mut}};
+use std::{collections::HashMap, ffi::CString, ops::DerefMut, ptr::null_mut, rc::{Rc, Weak}};
 
 use ctru_sys::R_SUCCEEDED;
 use opendsp_sys::*;
 
-use crate::audio::{errors::RuggieAudioHandleError, streamed_sound::StreamedSound};
+use crate::audio::{errors::RuggieAudioHandleError, loaded_audio_buffer::LoadedAudioBuffer, sound::Sound, streamed_sound::StreamedSound};
 
 const OPENDSP_INITIAL_AUDIO_CONFIG: opendspAudioConfig = opendspAudioConfig{
     struct_size: std::mem::size_of::<opendspAudioConfig>() as u32,
@@ -14,7 +14,14 @@ const OPENDSP_INITIAL_AUDIO_CONFIG: opendspAudioConfig = opendspAudioConfig{
     flags: 0
 };
 
+//From 0 to 15
+const PRELOADED_CHANNELS: usize = 16;
+//From 16 to 23
+const STREAMING_CHANNELS: u32 = 0xFF000000;
+
 pub struct RuggieAudioHandle{
+    loaded_audios: HashMap<String, Weak<LoadedAudioBuffer>>,
+    channel_waves: [ctru_sys::ndspWaveBuf; PRELOADED_CHANNELS]
 }
 
 impl RuggieAudioHandle{
@@ -27,13 +34,16 @@ impl RuggieAudioHandle{
             }
 
             //Initialize all 24 channels
-            res = opendspAudioInit(0b111111111111111111111111);
+            res = opendspAudioInit(STREAMING_CHANNELS);
 
             if !R_SUCCEEDED(res){
                 return Err(RuggieAudioHandleError::Initialization)
             }
         }
-        Ok(RuggieAudioHandle { })
+        Ok(RuggieAudioHandle { 
+            loaded_audios: HashMap::new(),
+            channel_waves: [ctru_sys::ndspWaveBuf::default(); PRELOADED_CHANNELS]
+        })
     }
 
     pub fn load_streamed_sound(&self, path: &str) -> std::result::Result<StreamedSound, ()>{
@@ -50,7 +60,7 @@ impl RuggieAudioHandle{
         Ok(StreamedSound::new(music))
     }
     
-    pub fn play_streamed_audio(&mut self, streamed_sound: &StreamedSound) -> std::result::Result<(), ()>{
+    pub fn play_streamed_sound(&mut self, streamed_sound: &StreamedSound) -> std::result::Result<(), ()>{
         unsafe{
             if self.is_paused(streamed_sound){
                 let res = opendspAudioResume(streamed_sound.music);
@@ -65,7 +75,7 @@ impl RuggieAudioHandle{
         Ok(())
     }
 
-    pub fn pause_streamed_audio(&mut self, streamed_sound: &StreamedSound) -> std::result::Result<(), ()> {
+    pub fn pause_streamed_sound(&mut self, streamed_sound: &StreamedSound) -> std::result::Result<(), ()> {
         unsafe{
             let res = opendspAudioPause(streamed_sound.music);
             if !R_SUCCEEDED(res){ return Err(())}
@@ -78,6 +88,16 @@ impl RuggieAudioHandle{
             let state = opendspAudioGetState(streamed_sound.music);
             return state == opendspAudioState_OPENDSP_AUDIO_PAUSED
         }
+    }
+
+    pub fn play_sound(&mut self, sound: &Sound){
+
+        /*
+        -> Get channel index for this sound
+        -> Overwrite channel_waves[index] with the sound.loaded_buffer information
+        -> Append that channel into ndsp
+        */
+
     }
 }
 
