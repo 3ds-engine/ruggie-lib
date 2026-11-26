@@ -1,6 +1,6 @@
-use std::{collections::HashMap, ffi::CString, ops::DerefMut, ptr::null_mut, rc::{Rc, Weak}};
+use std::{collections::HashMap, ffi::CString, ops::DerefMut, os::raw::c_void, ptr::null_mut, rc::{Rc, Weak}};
 
-use ctru_sys::R_SUCCEEDED;
+use ctru_sys::{DSP_FlushDataCache, R_SUCCEEDED, ndspChnSetRate, ndspChnWaveBufAdd};
 use opendsp_sys::*;
 
 use crate::audio::{errors::RuggieAudioHandleError, loaded_audio_buffer::LoadedAudioBuffer, sound::Sound, streamed_sound::StreamedSound};
@@ -17,11 +17,13 @@ const OPENDSP_INITIAL_AUDIO_CONFIG: opendspAudioConfig = opendspAudioConfig{
 //From 0 to 15
 const PRELOADED_CHANNELS: usize = 16;
 //From 16 to 23
-const STREAMING_CHANNELS: u32 = 0xFF000000;
+const STREAMING_CHANNELS: u32 = 0xFF0000;
 
 pub struct RuggieAudioHandle{
     loaded_audios: HashMap<String, Weak<LoadedAudioBuffer>>,
-    channel_waves: [ctru_sys::ndspWaveBuf; PRELOADED_CHANNELS]
+    channel_waves: [ctru_sys::ndspWaveBuf; PRELOADED_CHANNELS],
+
+    sfx_index: usize
 }
 
 impl RuggieAudioHandle{
@@ -42,7 +44,8 @@ impl RuggieAudioHandle{
         }
         Ok(RuggieAudioHandle { 
             loaded_audios: HashMap::new(),
-            channel_waves: [ctru_sys::ndspWaveBuf::default(); PRELOADED_CHANNELS]
+            channel_waves: [ctru_sys::ndspWaveBuf::default(); PRELOADED_CHANNELS],
+            sfx_index: 0
         })
     }
 
@@ -108,12 +111,46 @@ impl RuggieAudioHandle{
 
     pub fn play_sound(&mut self, sound: &Sound){
 
-        /*
-        -> Get channel index for this sound
-        -> Overwrite channel_waves[index] with the sound.loaded_buffer information
-        -> Append that channel into ndsp
-        */
+        //Get channel index for this sound
+        let channel_index = self.request_index();
+        //Overwrite channel_waves[index] with the sound.loaded_buffer information
 
+        let address = ctru_sys::tag_ndspWaveBuf__bindgen_ty_1 {
+            data_vaddr: sound.loaded_audio_buffer.buffer.as_ptr().cast(),
+        };
+
+        let raw_data = ctru_sys::ndspWaveBuf {
+            __bindgen_anon_1: address, // Buffer data virtual address
+            nsamples: sound.loaded_audio_buffer.buffer.len() as u32 / 2,
+            adpcm_data: std::ptr::null_mut(),
+            offset: 0,
+            looping: false,
+            // The ones after this point aren't supposed to be setup by the user
+            status: 0,
+            sequence_id: 0,
+            next: std::ptr::null_mut(),
+        };
+        self.channel_waves[channel_index] = raw_data;
+
+        //Append that channel into ndsp
+        
+        unsafe{
+            ndspChnSetRate(channel_index as i32, sound.loaded_audio_buffer.get_sample_rate() as f32);
+
+            DSP_FlushDataCache(sound.loaded_audio_buffer.buffer.as_ptr() as *mut c_void, sound.loaded_audio_buffer.buffer.len() as u32);
+            ndspChnWaveBufAdd(channel_index as i32, &mut self.channel_waves[channel_index]);
+        }
+
+
+    }
+
+    fn request_index(&mut self) -> usize{
+        let res = self.sfx_index;
+        self.sfx_index += 1;
+        if self.sfx_index == PRELOADED_CHANNELS{
+            self.sfx_index = 0;
+        }
+        res
     }
 }
 

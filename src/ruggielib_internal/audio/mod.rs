@@ -1,4 +1,4 @@
-use crate::{RuggieLib, audio::streamed_sound::StreamedSound};
+use crate::{RuggieLib, audio::{sound::Sound, streamed_sound::StreamedSound}};
 
 pub mod ruggie_audio_handle;
 pub mod sound;
@@ -23,6 +23,14 @@ impl RuggieLib{
 
     pub fn is_sound_paused(&self, streamed_sound: &StreamedSound) -> bool{
         self.audio_handler.is_paused(streamed_sound)
+    }
+
+    pub fn load_sound(&mut self, path: &str) -> Sound{
+        self.audio_handler.load_sound(path)
+    }
+
+    pub fn play_sound(&mut self, sound: &Sound){
+        self.audio_handler.play_sound(sound);
     }
     /*
     pub fn load_streamed_sound(&self) -> Result<StreamedSound, AudioError>{
