@@ -10,6 +10,10 @@ ctru-rs = { git = "https://github.com/rust3ds/ctru-rs", features = ["romfs"] }
 ctru-sys = { git = "https://github.com/rust3ds/ctru-rs" }
 opendsp-sys = { git = "https://github.com/3ds-engine/opendsp-sys" }
 
+nanomp3 = "0.2.0"
+hound = "3.5.1"
+lewton = "0.10.2"
+
 thiserror = "2.0.18"
 
 [lints.clippy]

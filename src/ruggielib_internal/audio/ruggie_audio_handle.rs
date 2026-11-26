@@ -90,6 +90,22 @@ impl RuggieAudioHandle{
         }
     }
 
+    pub fn load_sound(&mut self, path: &str) -> Sound{
+        //If sound was loaded and points to existing data, return an rc
+        if let Some(weak_ptr) = self.loaded_audios.get(path) {
+            if let Some(rc_ptr) = weak_ptr.upgrade(){
+                return Sound { loaded_audio_buffer: rc_ptr }
+            }
+        }
+
+        //Else, create the data and return an rc
+        let rc_ptr = Rc::new(LoadedAudioBuffer::new(path));
+
+        self.loaded_audios.insert(path.to_string(), Rc::downgrade(&rc_ptr));
+
+        Sound{loaded_audio_buffer: rc_ptr}
+    }
+
     pub fn play_sound(&mut self, sound: &Sound){
 
         /*
