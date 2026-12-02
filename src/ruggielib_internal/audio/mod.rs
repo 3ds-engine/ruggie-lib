@@ -9,15 +9,15 @@ pub mod loaded_audio_buffer;
 impl RuggieLib{
 
     
-    pub fn load_streamed_sound(&mut self, path: &str) -> std::result::Result<StreamedSound, ()>{
+    pub fn load_streamed_sound(&mut self, path: &str) -> Result<StreamedSound, ()>{
         self.audio_handler.load_streamed_sound(path)
     }
 
-    pub fn play_streamed_sound(&mut self, streamed_sound: &StreamedSound, loop_sound: bool) -> std::result::Result<(),()>{
+    pub fn play_streamed_sound(&mut self, streamed_sound: &StreamedSound, loop_sound: bool) -> Result<(),()>{
         self.audio_handler.play_streamed_sound(streamed_sound, loop_sound)
     }
 
-    pub fn pause_streamed_sound(&mut self, streamed_sound: &StreamedSound) -> std::result::Result<(),()>{
+    pub fn pause_streamed_sound(&mut self, streamed_sound: &StreamedSound) -> Result<(),()>{
         self.audio_handler.pause_streamed_sound(streamed_sound)
     }
 
@@ -25,7 +25,7 @@ impl RuggieLib{
         self.audio_handler.is_paused(streamed_sound)
     }
 
-    pub fn load_sound(&mut self, path: &str) -> Sound{
+    pub fn load_sound(&mut self, path: &str) -> Result<Sound, ()>{
         self.audio_handler.load_sound(path)
     }
 

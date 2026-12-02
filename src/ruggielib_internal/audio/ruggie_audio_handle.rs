@@ -1,4 +1,4 @@
-use std::{collections::HashMap, ffi::CString, ops::DerefMut, os::raw::c_void, ptr::null_mut, rc::{Rc, Weak}};
+use std::{collections::HashMap, ffi::CString, os::raw::c_void, ptr::null_mut, rc::{Rc, Weak}};
 
 use ctru_sys::{DSP_FlushDataCache, R_SUCCEEDED, ndspChnSetFormat, ndspChnSetRate, ndspChnWaveBufAdd};
 use opendsp_sys::*;
@@ -95,20 +95,20 @@ impl RuggieAudioHandle{
         }
     }
 
-    pub fn load_sound(&mut self, path: &str) -> Sound{
+    pub fn load_sound(&mut self, path: &str) -> std::result::Result<Sound,()>{
         //If sound was loaded and points to existing data, return an rc
         if let Some(weak_ptr) = self.loaded_audios.get(path) {
             if let Some(rc_ptr) = weak_ptr.upgrade(){
-                return Sound { loaded_audio_buffer: rc_ptr }
+                return Ok(Sound { loaded_audio_buffer: rc_ptr })
             }
         }
 
         //Else, create the data and return an rc
-        let rc_ptr = Rc::new(LoadedAudioBuffer::new(path));
+        let rc_ptr = Rc::new(LoadedAudioBuffer::new(path)?);
 
         self.loaded_audios.insert(path.to_string(), Rc::downgrade(&rc_ptr));
 
-        Sound{loaded_audio_buffer: rc_ptr}
+        Ok(Sound{loaded_audio_buffer: rc_ptr})
     }
 
     pub fn play_sound(&mut self, sound: &Sound){
@@ -123,7 +123,7 @@ impl RuggieAudioHandle{
 
         let raw_data = ctru_sys::ndspWaveBuf {
             __bindgen_anon_1: address, // Buffer data virtual address
-            nsamples: sound.loaded_audio_buffer.buffer.len() as u32 / 2,
+            nsamples: sound.loaded_audio_buffer.buffer.len() as u32,
             adpcm_data: std::ptr::null_mut(),
             offset: 0,
             looping: false,

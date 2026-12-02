@@ -28,9 +28,9 @@ pub struct LoadedAudioBuffer{
 }
 
 impl LoadedAudioBuffer{
-    pub fn new(path: &str) -> Self{
+    pub fn new(path: &str) -> Result<Self, ()>{
         let path = Path::new(path);
-        let file = File::open(path).unwrap();
+        let file = File::open(path).map_err(|_| ())?;
         let buf_reader = std::io::BufReader::new(file);
 
         let mut buffer = Vec::new_in(LinearAllocator);
@@ -41,28 +41,28 @@ impl LoadedAudioBuffer{
 
         match path.extension().and_then(OsStr::to_str){
             Some("mp3") =>{
-                LoadedAudioBuffer::read_mp3(buf_reader, &mut buffer, &mut sample_rate, &mut audio_format);
+                LoadedAudioBuffer::read_mp3(buf_reader, &mut buffer, &mut sample_rate, &mut audio_format)?;
             },
             Some("wav") =>{
-                LoadedAudioBuffer::read_wav(buf_reader, &mut buffer, &mut sample_rate, &mut audio_format);
+                LoadedAudioBuffer::read_wav(buf_reader, &mut buffer, &mut sample_rate, &mut audio_format)?;
             },
             Some("ogg") =>{
-                LoadedAudioBuffer::read_ogg(buf_reader, &mut buffer, &mut sample_rate, &mut audio_format);
+                LoadedAudioBuffer::read_ogg(buf_reader, &mut buffer, &mut sample_rate, &mut audio_format)?;
             },
             _ =>{
 
             }
         }
 
-        LoadedAudioBuffer{
+        Ok(LoadedAudioBuffer{
             buffer,
             sample_rate,
             audio_format
-        }
+        })
     }
 
-    fn read_mp3(buf_reader: BufReader<File>, pcm_i16: &mut Vec<i16, LinearAllocator>, sample_rate: &mut u32, audio_format: &mut AudioFormat){
-        let mut reader = nanomp3::Reader::<_, i16>::new(buf_reader).unwrap();
+    fn read_mp3(buf_reader: BufReader<File>, pcm_i16: &mut Vec<i16, LinearAllocator>, sample_rate: &mut u32, audio_format: &mut AudioFormat) -> Result<(), ()>{
+        let mut reader = nanomp3::Reader::<_, i16>::new(buf_reader).map_err(|_| ())?;
 
         if let Some(sample_count) = reader.total_samples(){
             *sample_rate = reader.sample_rate();
@@ -83,10 +83,12 @@ impl LoadedAudioBuffer{
             pcm_i16.resize(sample_count as usize, 0);
             reader.read(pcm_i16);
         }
+
+        Ok(())
     }
 
-    fn read_wav(buf_reader: BufReader<File>, pcm_i16: &mut Vec<i16, LinearAllocator>, sample_rate: &mut u32, audio_format: &mut AudioFormat){
-        let mut reader = hound::WavReader::new(buf_reader).unwrap();
+    fn read_wav(buf_reader: BufReader<File>, pcm_i16: &mut Vec<i16, LinearAllocator>, sample_rate: &mut u32, audio_format: &mut AudioFormat)-> Result<(), ()>{
+        let mut reader = hound::WavReader::new(buf_reader).map_err(|_| ())?;
         *sample_rate = reader.spec().sample_rate;
 
         
@@ -108,7 +110,7 @@ impl LoadedAudioBuffer{
         for elem in pcm_i16.iter_mut(){
             match samples_iter.next(){
                 Some(val) =>{
-                    let val = val.unwrap();
+                    let val = val.map_err(|_| ())?;
                     *elem = val;
                 },
                 None =>{
@@ -116,10 +118,12 @@ impl LoadedAudioBuffer{
                 }
             }
         }
+
+        Ok(())
     }
 
-    fn read_ogg(buf_reader: BufReader<File>, buffer: &mut Vec<i16, LinearAllocator>, sample_rate: &mut u32, audio_format: &mut AudioFormat){
-        let mut reader = OggStreamReader::new(buf_reader).unwrap();
+    fn read_ogg(buf_reader: BufReader<File>, buffer: &mut Vec<i16, LinearAllocator>, sample_rate: &mut u32, audio_format: &mut AudioFormat)-> Result<(), ()>{
+        let mut reader = OggStreamReader::new(buf_reader).map_err(|_| ())?;
 
         *sample_rate = reader.ident_hdr.audio_sample_rate;
 
@@ -136,9 +140,11 @@ impl LoadedAudioBuffer{
             }
         };
 
-        while let Some(packet) = reader.read_dec_packet_itl().unwrap() {
+        while let Some(packet) = reader.read_dec_packet_itl().map_err(|_| ())? {
             buffer.extend_from_slice(&packet);
         }
+
+        Ok(())
     }
 
     pub fn get_sample_rate(&self) -> u32{
