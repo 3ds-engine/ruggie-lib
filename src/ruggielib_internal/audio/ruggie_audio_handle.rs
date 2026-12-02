@@ -1,6 +1,6 @@
 use std::{collections::HashMap, ffi::CString, ops::DerefMut, os::raw::c_void, ptr::null_mut, rc::{Rc, Weak}};
 
-use ctru_sys::{DSP_FlushDataCache, R_SUCCEEDED, ndspChnSetRate, ndspChnWaveBufAdd};
+use ctru_sys::{DSP_FlushDataCache, R_SUCCEEDED, ndspChnSetFormat, ndspChnSetRate, ndspChnWaveBufAdd};
 use opendsp_sys::*;
 
 use crate::audio::{errors::RuggieAudioHandleError, loaded_audio_buffer::LoadedAudioBuffer, sound::Sound, streamed_sound::StreamedSound};
@@ -63,14 +63,16 @@ impl RuggieAudioHandle{
         Ok(StreamedSound::new(music))
     }
     
-    pub fn play_streamed_sound(&mut self, streamed_sound: &StreamedSound) -> std::result::Result<(), ()>{
+    pub fn play_streamed_sound(&mut self, streamed_sound: &StreamedSound, loop_sound: bool) -> std::result::Result<(), ()>{
         unsafe{
             if self.is_paused(streamed_sound){
                 let res = opendspAudioResume(streamed_sound.music);
                 if !R_SUCCEEDED(res){ return Err(())}
             }
             else{
-                let res = opendspAudioPlay(streamed_sound.music);
+                let mut res = opendspAudioPlay(streamed_sound.music);
+                if !R_SUCCEEDED(res){ return Err(())}
+                res = opendspAudioSetLoop(streamed_sound.music, loop_sound);
                 if !R_SUCCEEDED(res){ return Err(())}
             }
 
@@ -136,6 +138,7 @@ impl RuggieAudioHandle{
         
         unsafe{
             ndspChnSetRate(channel_index as i32, sound.loaded_audio_buffer.get_sample_rate() as f32);
+            ndspChnSetFormat(channel_index as i32, sound.loaded_audio_buffer.get_audio_format() as u16);
 
             DSP_FlushDataCache(sound.loaded_audio_buffer.buffer.as_ptr() as *mut c_void, sound.loaded_audio_buffer.buffer.len() as u32);
             ndspChnWaveBufAdd(channel_index as i32, &mut self.channel_waves[channel_index]);

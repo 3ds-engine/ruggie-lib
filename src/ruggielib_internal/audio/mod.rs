@@ -13,8 +13,8 @@ impl RuggieLib{
         self.audio_handler.load_streamed_sound(path)
     }
 
-    pub fn play_streamed_sound(&mut self, streamed_sound: &StreamedSound) -> std::result::Result<(),()>{
-        self.audio_handler.play_streamed_sound(streamed_sound)
+    pub fn play_streamed_sound(&mut self, streamed_sound: &StreamedSound, loop_sound: bool) -> std::result::Result<(),()>{
+        self.audio_handler.play_streamed_sound(streamed_sound, loop_sound)
     }
 
     pub fn pause_streamed_sound(&mut self, streamed_sound: &StreamedSound) -> std::result::Result<(),()>{
