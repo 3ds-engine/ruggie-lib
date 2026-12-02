@@ -3,7 +3,7 @@ use std::{collections::HashMap, ffi::CString, os::raw::c_void, ptr::null_mut, rc
 use ctru_sys::{DSP_FlushDataCache, R_SUCCEEDED, ndspChnSetFormat, ndspChnSetRate, ndspChnWaveBufAdd};
 use opendsp_sys::*;
 
-use crate::audio::{errors::RuggieAudioHandleError, loaded_audio_buffer::LoadedAudioBuffer, sound::Sound, streamed_sound::StreamedSound};
+use crate::audio::{errors::{AudioInitializationError, SoundError, StreamedSoundError}, loaded_audio_buffer::LoadedAudioBuffer, sound::Sound, streamed_sound::StreamedSound};
 
 const OPENDSP_INITIAL_AUDIO_CONFIG: opendspAudioConfig = opendspAudioConfig{
     struct_size: std::mem::size_of::<opendspAudioConfig>() as u32,
@@ -27,19 +27,19 @@ pub struct RuggieAudioHandle{
 }
 
 impl RuggieAudioHandle{
-    pub fn new() -> std::result::Result<Self, RuggieAudioHandleError>{
+    pub fn new() -> std::result::Result<Self, AudioInitializationError>{
         unsafe{
             let mut res = opendspInit();
 
             if !R_SUCCEEDED(res){
-                return Err(RuggieAudioHandleError::Initialization)
+                return Err(AudioInitializationError::Initialization)
             }
 
             //Initialize all 24 channels
             res = opendspAudioInit(STREAMING_CHANNELS);
 
             if !R_SUCCEEDED(res){
-                return Err(RuggieAudioHandleError::Initialization)
+                return Err(AudioInitializationError::Initialization)
             }
         }
         Ok(RuggieAudioHandle { 
@@ -49,41 +49,41 @@ impl RuggieAudioHandle{
         })
     }
 
-    pub fn load_streamed_sound(&self, path: &str) -> std::result::Result<StreamedSound, ()>{
+    pub fn load_streamed_sound(&self, path: &str) -> std::result::Result<StreamedSound, StreamedSoundError>{
         let mut music: *mut opendspAudioStream = null_mut();
         let config = OPENDSP_INITIAL_AUDIO_CONFIG;
-        let c_path = CString::new(path).map_err(|_| ())?;
+        let c_path = CString::new(path).map_err(|_| StreamedSoundError::FileNotFound)?;
 
         unsafe{
             let res = opendspAudioOpen(&mut music, c_path.as_ptr(), &config);
-            if !R_SUCCEEDED(res) || music == null_mut(){ return Err(())}
+            if !R_SUCCEEDED(res) || music == null_mut(){ return Err(StreamedSoundError::FileNotFound)}
 
         }
 
         Ok(StreamedSound::new(music))
     }
     
-    pub fn play_streamed_sound(&mut self, streamed_sound: &StreamedSound, loop_sound: bool) -> std::result::Result<(), ()>{
+    pub fn play_streamed_sound(&mut self, streamed_sound: &StreamedSound, loop_sound: bool) -> std::result::Result<(), StreamedSoundError>{
         unsafe{
             if self.is_paused(streamed_sound){
                 let res = opendspAudioResume(streamed_sound.music);
-                if !R_SUCCEEDED(res){ return Err(())}
+                if !R_SUCCEEDED(res){ return Err(StreamedSoundError::Play)}
             }
             else{
                 let mut res = opendspAudioPlay(streamed_sound.music);
-                if !R_SUCCEEDED(res){ return Err(())}
+                if !R_SUCCEEDED(res){ return Err(StreamedSoundError::Play)}
                 res = opendspAudioSetLoop(streamed_sound.music, loop_sound);
-                if !R_SUCCEEDED(res){ return Err(())}
+                if !R_SUCCEEDED(res){ return Err(StreamedSoundError::Play)}
             }
 
         }
         Ok(())
     }
 
-    pub fn pause_streamed_sound(&mut self, streamed_sound: &StreamedSound) -> std::result::Result<(), ()> {
+    pub fn pause_streamed_sound(&mut self, streamed_sound: &StreamedSound) -> std::result::Result<(), StreamedSoundError> {
         unsafe{
             let res = opendspAudioPause(streamed_sound.music);
-            if !R_SUCCEEDED(res){ return Err(())}
+            if !R_SUCCEEDED(res){ return Err(StreamedSoundError::Pause)}
         }
         Ok(())
     }
@@ -95,7 +95,7 @@ impl RuggieAudioHandle{
         }
     }
 
-    pub fn load_sound(&mut self, path: &str) -> std::result::Result<Sound,()>{
+    pub fn load_sound(&mut self, path: &str) -> std::result::Result<Sound, SoundError>{
         //If sound was loaded and points to existing data, return an rc
         if let Some(weak_ptr) = self.loaded_audios.get(path) {
             if let Some(rc_ptr) = weak_ptr.upgrade(){

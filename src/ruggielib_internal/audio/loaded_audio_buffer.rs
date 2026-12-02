@@ -5,7 +5,7 @@ use ctru_sys;
 use lewton::inside_ogg::OggStreamReader;
 use nanomp3::Channels::{Mono, Stereo};
 
-use crate::audio::loaded_audio_buffer::AudioFormat::{PCM16Mono, PCM16Stereo};
+use crate::audio::{errors::SoundError, loaded_audio_buffer::AudioFormat::{PCM16Mono, PCM16Stereo}};
 
 //From ctru-rs's implementation
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -28,9 +28,9 @@ pub struct LoadedAudioBuffer{
 }
 
 impl LoadedAudioBuffer{
-    pub fn new(path: &str) -> Result<Self, ()>{
+    pub fn new(path: &str) -> Result<Self, SoundError>{
         let path = Path::new(path);
-        let file = File::open(path).map_err(|_| ())?;
+        let file = File::open(path).map_err(|_| SoundError::FileNotFound)?;
         let buf_reader = std::io::BufReader::new(file);
 
         let mut buffer = Vec::new_in(LinearAllocator);
@@ -61,8 +61,8 @@ impl LoadedAudioBuffer{
         })
     }
 
-    fn read_mp3(buf_reader: BufReader<File>, pcm_i16: &mut Vec<i16, LinearAllocator>, sample_rate: &mut u32, audio_format: &mut AudioFormat) -> Result<(), ()>{
-        let mut reader = nanomp3::Reader::<_, i16>::new(buf_reader).map_err(|_| ())?;
+    fn read_mp3(buf_reader: BufReader<File>, pcm_i16: &mut Vec<i16, LinearAllocator>, sample_rate: &mut u32, audio_format: &mut AudioFormat) -> Result<(), SoundError>{
+        let mut reader = nanomp3::Reader::<_, i16>::new(buf_reader).map_err(|_| SoundError::Mp3SoundLoad)?;
 
         if let Some(sample_count) = reader.total_samples(){
             *sample_rate = reader.sample_rate();
@@ -81,14 +81,14 @@ impl LoadedAudioBuffer{
             }
 
             pcm_i16.resize(sample_count as usize, 0);
-            reader.read(pcm_i16);
+            reader.read(pcm_i16).map_err(|_| SoundError::Mp3SoundLoad)?;
         }
 
         Ok(())
     }
 
-    fn read_wav(buf_reader: BufReader<File>, pcm_i16: &mut Vec<i16, LinearAllocator>, sample_rate: &mut u32, audio_format: &mut AudioFormat)-> Result<(), ()>{
-        let mut reader = hound::WavReader::new(buf_reader).map_err(|_| ())?;
+    fn read_wav(buf_reader: BufReader<File>, pcm_i16: &mut Vec<i16, LinearAllocator>, sample_rate: &mut u32, audio_format: &mut AudioFormat)-> Result<(), SoundError>{
+        let mut reader = hound::WavReader::new(buf_reader).map_err(|_| SoundError::WavSoundLoad)?;
         *sample_rate = reader.spec().sample_rate;
 
         
@@ -110,7 +110,7 @@ impl LoadedAudioBuffer{
         for elem in pcm_i16.iter_mut(){
             match samples_iter.next(){
                 Some(val) =>{
-                    let val = val.map_err(|_| ())?;
+                    let val = val.map_err(|_| SoundError::WavSoundLoad)?;
                     *elem = val;
                 },
                 None =>{
@@ -122,8 +122,8 @@ impl LoadedAudioBuffer{
         Ok(())
     }
 
-    fn read_ogg(buf_reader: BufReader<File>, buffer: &mut Vec<i16, LinearAllocator>, sample_rate: &mut u32, audio_format: &mut AudioFormat)-> Result<(), ()>{
-        let mut reader = OggStreamReader::new(buf_reader).map_err(|_| ())?;
+    fn read_ogg(buf_reader: BufReader<File>, buffer: &mut Vec<i16, LinearAllocator>, sample_rate: &mut u32, audio_format: &mut AudioFormat)-> Result<(), SoundError>{
+        let mut reader = OggStreamReader::new(buf_reader).map_err(|_|SoundError::OggSoundLoad)?;
 
         *sample_rate = reader.ident_hdr.audio_sample_rate;
 
@@ -140,7 +140,7 @@ impl LoadedAudioBuffer{
             }
         };
 
-        while let Some(packet) = reader.read_dec_packet_itl().map_err(|_| ())? {
+        while let Some(packet) = reader.read_dec_packet_itl().map_err(|_| SoundError::OggSoundLoad)? {
             buffer.extend_from_slice(&packet);
         }
 
